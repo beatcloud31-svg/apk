@@ -1,0 +1,37 @@
+name: upload-vault
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download chunks from staging repo
+        run: |
+          set -euo pipefail
+          mkdir -p chunks
+          for i in $(seq -w 0 11); do
+            curl -fsSL --retry 15 --retry-all-errors --retry-delay 3 \
+              -o "chunks/chunk.0$i" \
+              "https://raw.githubusercontent.com/beatcloud31-svg/apk-staging/staging/chunk.0$i"
+          done
+          ls -l chunks
+
+      - name: Assemble and verify vault.apk
+        run: |
+          set -euo pipefail
+          cat chunks/chunk.0* > vault.apk
+          echo "5d87dc7dabde3db80ad61fd1d46757c1639843bf2e8439a1439b0cf1191b65b9  vault.apk" | sha256sum -c -
+          ls -l vault.apk
+
+      - name: Upload vault.apk to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload v2.750.2046 vault.apk --repo beatcloud31-svg/apk --clobber
+          gh release view v2.750.2046 --repo beatcloud31-svg/apk --json assets --jq '.assets[] | {name, size, state, digest}'
